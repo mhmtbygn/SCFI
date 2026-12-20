@@ -23,9 +23,14 @@ All sources, actuations and observations are synthetic and run on the HCP graph 
 4. N2 move span. The rank of the matrix of admissible four-cycle moves is compared with the
    dimension of the null space of the strength and length-decile constraints, and the number of
    edges touched by at least one move is recorded.
+5. Long-chain clustering (option --long-chains). The four dispersed-start N2 chains of
+   null_sensitivity.py are replayed with the same seeds and move order, and the mean Onnela weighted
+   clustering coefficient of extended_checks.py is recorded with GWTS at every second-half record,
+   so that the GWTS excess over the long-chain reference can be regressed on the clustering excess.
+   The replayed GWTS reference reproduces long_null_summary.csv.
 
 Outputs: actuator_selection_subject.csv, practical_identifiability.csv, gain_normalisation.csv,
-n2_move_span.csv.
+n2_move_span.csv and, with --long-chains, long_null_clustering.csv.
 """
 import os
 
@@ -41,9 +46,10 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from graph_helpers import graph
-from structural import bins, moves4, vals
+from structural import bins, gw, matrix, moves4, vals
 from active_design import direct, greedy, objective
-from extended_checks import edr_sample, group_distance
+from extended_checks import edr_sample, group_distance, onnela
+from null_sensitivity import BURN, CHAINS, EVERY, STEPS, split_rhat_ess
 
 NOISE_MULT = [0.1, 0.3, 1.0, 3.0, 10.0]
 SNR_LEVELS = [1e1, 1e2, 1e3, 1e4, 1e6]
@@ -258,29 +264,75 @@ def task(job):
     return out
 
 
+def long_chain_task(job):
+    """Replay the long N2 chains of null_sensitivity.py and record Onnela clustering with GWTS."""
+    n, idx, a, length = job
+    rng = np.random.default_rng(7523 + n * 1000 + idx)  # seed and call order of null_sensitivity.py
+    i, j, t = graph(a)
+    g = a[i, j].copy()
+    g /= np.median(g)
+    b = bins(length[i, j], 10)
+    mv = moves4(n, i, j, b)
+    real, c_real = gw(n, i, j, t, g), onnela(matrix(n, i, j, g))
+    sgn = np.array([1, -1, 1, -1])
+    half = (STEPS // EVERY) // 2
+    tr_g, tr_c = [], []
+    for chain in range(CHAINS):
+        x = g.copy()
+        for ee, side in zip(mv[rng.integers(len(mv), size=BURN)], rng.integers(2, size=BURN)):
+            lo = -min(x[ee[0]], x[ee[2]]) * 0.999999
+            hi = min(x[ee[1]], x[ee[3]]) * 0.999999
+            x[ee] += (hi if side else lo) * sgn
+        rg, rc = [], []
+        for k in range(1, STEPS // EVERY + 1):
+            for ee in mv[rng.integers(len(mv), size=EVERY)]:
+                lo = -min(x[ee[0]], x[ee[2]]) * 0.999999
+                hi = min(x[ee[1]], x[ee[3]]) * 0.999999
+                x[ee] += rng.uniform(lo, hi) * sgn
+            rg.append(gw(n, i, j, t, x))
+            rc.append(onnela(matrix(n, i, j, x)) if k > half else np.nan)
+        tr_g.append(rg)
+        tr_c.append(rc)
+    G = np.array(tr_g)[:, half:]
+    C = np.array(tr_c)[:, half:]
+    rhat_c, ess_c = split_rhat_ess(C)
+    return dict(n=n, subject=idx + 1, gwts_real=real, gwts_null=float(G.mean()), onnela_real=c_real,
+                onnela_null=float(C.mean()), onnela_rhat=rhat_c, onnela_ess=ess_c,
+                onnela_k=int((C >= c_real).sum()), records=int(C.size))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--subjects", type=int, default=100)
+    ap.add_argument("--long-chains", action="store_true", help="also replay the long N2 chains (about two core-hours)")
+    ap.add_argument("--only-long-chains", action="store_true", help="run only the long-chain clustering replay")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    acc = dict(act=[], prac=[], gain=[], span=[])
+    acc = dict(act=[], prac=[], gain=[], span=[], long=[])
     for f in sorted(a.data.glob("*.mat")):
         d = loadmat(f)
         n = len(d["SIFT2"][0, 0])
         D = group_distance(d)
         jobs = [(n, s, d["SIFT2"][0, s], D, d["standard_length"][0, s]) for s in range(a.subjects)]
         with ProcessPoolExecutor(max_workers=a.workers) as ex:
-            for r in ex.map(task, jobs):
-                for k in acc:
-                    acc[k].extend(r[k])
+            if not a.only_long_chains:
+                for r in ex.map(task, jobs):
+                    for k in r:
+                        acc[k].extend(r[k])
+            if a.long_chains or a.only_long_chains:
+                acc["long"].extend(ex.map(long_chain_task, [(n, s, d["SIFT2"][0, s], d["standard_length"][0, s])
+                                                            for s in range(a.subjects)]))
         print("revision analyses", n, flush=True)
-    pd.DataFrame(acc["act"]).to_csv(a.out / "actuator_selection_subject.csv", index=False)
-    pd.DataFrame(acc["prac"]).to_csv(a.out / "practical_identifiability.csv", index=False)
-    pd.DataFrame(acc["gain"]).to_csv(a.out / "gain_normalisation.csv", index=False)
-    pd.DataFrame(acc["span"]).to_csv(a.out / "n2_move_span.csv", index=False)
+    if not a.only_long_chains:
+        pd.DataFrame(acc["act"]).to_csv(a.out / "actuator_selection_subject.csv", index=False)
+        pd.DataFrame(acc["prac"]).to_csv(a.out / "practical_identifiability.csv", index=False)
+        pd.DataFrame(acc["gain"]).to_csv(a.out / "gain_normalisation.csv", index=False)
+        pd.DataFrame(acc["span"]).to_csv(a.out / "n2_move_span.csv", index=False)
+    if acc["long"]:
+        pd.DataFrame(acc["long"]).to_csv(a.out / "long_null_clustering.csv", index=False)
 
 
 if __name__ == "__main__":
