@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "SCFI: source-conditioned identifiability analysis of flow networks"
+authors:
+  - family-names: Tuncer
+    given-names: Turker
+  - family-names: Baygin
+    given-names: Mehmet
+    orcid: "https://orcid.org/0000-0001-6449-8950"
+  - family-names: Dogan
+    given-names: Sengul
+license: MIT
+repository-code: "https://github.com/mhmtbygn/SCFI"
