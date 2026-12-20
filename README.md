@@ -2,7 +2,7 @@
 
 Repository: https://github.com/mhmtbygn/SCFI
 
-This repository holds the analysis code of SCFI (source-conditioned flow identifiability). It runs on two public archives: the HCP structural connectomes of Fallon et al. and the five MR-AIV mouse inferred-speed maps and front-tracking velocity vectors of Toscano et al. Synthetic network, circuit and inversion analyses run on these graphs or on seeded random graphs and are labelled as synthetic in the outputs. The input archives are not redistributed.
+This repository holds the analysis code of SCFI (source-conditioned flow identifiability). It runs on two public archives: the HCP structural connectomes of Fallon et al. and the five MR-AIV mouse inferred-speed maps and front-tracking velocity vectors of Stevens Boster et al. Synthetic network, circuit and inversion analyses run on these graphs or on seeded random graphs and are labelled as synthetic in the outputs. The input archives are not redistributed.
 
 ## Reproduction
 
@@ -21,7 +21,7 @@ python -m pip install pytest && python -m pytest -q tests
 | Input archive | SHA-256 | Source |
 |---|---|---|
 | `connectome (1).zip` | `fb4ab259791cc718ac377a4cf0f5608eedf3ddf9e46ffd4b668875b09f8356ab` | Fallon et al., DOI 10.5281/zenodo.4643074; three MAT files (68, 200 and 360 regions), 100 shared participants |
-| `nifti_results.zip` | `84563dd3b653cf48259b7c34932589c2a6df390ace15c22ed54a2782413e58bd` | Toscano et al., DOI 10.5281/zenodo.15345392; five scalar speed maps |
+| `nifti_results.zip` | `84563dd3b653cf48259b7c34932589c2a6df390ace15c22ed54a2782413e58bd` | Stevens Boster et al., DOI 10.5281/zenodo.15345392; five scalar speed maps |
 | `Data.zip` | `7e826173cafb3a303174d2d39aaa32bc8bf76ba392bf64999b3cf7fe62066719` | Same record; front-tracking velocity vectors in `Data/Real_Data/M1`–`M5/Front_Tracking.mat` |
 
 Running the scripts writes outputs to `results/` and `figures/`; these folders are not tracked in this repository. Values can differ in the last floating-point digits across BLAS builds.
